@@ -773,14 +773,18 @@ class Window(QMainWindow):
         self.refresh()
         self.worker.submit(lambda: center(self.worker.session, address, stop))
 
-    def cancel_motion(self):
-        self.roll_slider.setValue(0)
+    def release_manual_controls(self):
         self.release_stand()
+        self.roll_slider.setSliderDown(False)
+        self.roll_slider.setValue(0)
+        self.stick.reset()
+
+    def cancel_motion(self):
+        self.release_manual_controls()
         if self.center_stop is not None:
             self.worker.loop.call_soon_threadsafe(self.center_stop.set)
         if self.route_stop is not None:
             self.worker.loop.call_soon_threadsafe(self.route_stop.set)
-        self.stick.reset()
 
     def stop_stand(self):
         self.cancel_motion()
@@ -1118,7 +1122,7 @@ class Window(QMainWindow):
 
     def changeEvent(self, event):
         if event.type() == QEvent.ActivationChange and not self.isActiveWindow() and hasattr(self, "stick"):
-            self.cancel_motion()
+            self.release_manual_controls()
         super().changeEvent(event)
 
     def exit_application(self):
@@ -1130,7 +1134,7 @@ class Window(QMainWindow):
             event.accept()
         elif self.minimize_on_close.isChecked() and not self.exit_requested and not self.closing:
             event.ignore()
-            self.stop_stand()
+            self.release_manual_controls()
             self.showMinimized()
         else:
             event.ignore()

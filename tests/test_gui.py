@@ -2,7 +2,8 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings, QTimer
+from threading import Event
+from PySide6.QtCore import QEvent, QSettings, QTimer
 from PySide6.QtWidgets import QApplication
 from ronin_sc.gui import ADDRESS, Window
 
@@ -53,7 +54,22 @@ def test_window_demo_and_clean_shutdown(monkeypatch, tmp_path):
     assert window.stand.isChecked() and window.stick.isEnabled()
     window.language_select.setCurrentIndex(0)
     assert window.scan.text() == 'Найти устройства' and window.stand.isChecked()
+    route, center, manual = Event(), Event(), Event()
+    window.route_stop, window.center_stop, window.motion_stop = route, center, manual
+    monkeypatch.setattr(window, 'isActiveWindow', lambda: False)
+    window.changeEvent(QEvent(QEvent.ActivationChange))
+    drained = Event()
+    window.worker.loop.call_soon_threadsafe(drained.set)
+    assert drained.wait(1) and manual.is_set() and not route.is_set() and not center.is_set()
+    window.minimize_on_close.setChecked(True)
+    window.close()
+    drained.clear()
+    window.worker.loop.call_soon_threadsafe(drained.set)
+    assert drained.wait(1) and not route.is_set() and not center.is_set()
+    assert window.isMinimized() and window.stand.isChecked()
+    window.showNormal()
     window.cancel_motion()
+    assert route.wait(1) and center.wait(1)
     assert window.stand.isChecked()
     window.event_received("connected", False)
     assert not window.stand.isChecked()
