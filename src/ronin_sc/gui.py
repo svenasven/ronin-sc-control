@@ -972,11 +972,12 @@ class Window(QMainWindow):
             return
         address = self.devices.currentData()
         points = tuple(self.waypoint_editor.points)
+        tolerance = self.waypoint_editor.tolerance.value()
         round_trip = self.waypoint_editor.round_trip.isChecked()
         stop = self.route_stop = asyncio.Event()
 
         async def move():
-            angles, message = await follow_waypoints(self.worker.session, address, points, stop, self.bridge.event.emit, round_trip, cycles)
+            angles, message = await follow_waypoints(self.worker.session, address, points, stop, self.bridge.event.emit, round_trip, cycles, tolerance)
             if angles is not None:
                 self.bridge.event.emit('atti', angles)
             self.bridge.event.emit('status', message)

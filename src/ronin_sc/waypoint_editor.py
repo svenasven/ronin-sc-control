@@ -5,7 +5,7 @@ import math
 
 from PySide6.QtCore import Qt, QPointF, QRectF, QSignalBlocker, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QInputDialog, QCheckBox, QMessageBox, QLabel, QListWidget, QPushButton, QSpinBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QInputDialog, QDoubleSpinBox, QCheckBox, QMessageBox, QLabel, QListWidget, QPushButton, QSpinBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from .route import MAX_WAYPOINTS, Waypoint, route_legs
 
@@ -139,6 +139,16 @@ class WaypointEditor(QWidget):
         self.play_button.setProperty('role', 'primary')
         for widget in (self.duration_label, self.duration, self.pause_label, self.pause):
             timing.addWidget(widget)
+        self.tolerance_label = QLabel()
+        self.tolerance = QDoubleSpinBox()
+        self.tolerance.setDecimals(1)
+        self.tolerance.setRange(.3, 20)
+        self.tolerance.setSingleStep(.5)
+        self.tolerance.setSuffix('°')
+        self.tolerance.setValue(preferences.value('route_tolerance', 3., type=float))
+        self.tolerance.valueChanged.connect(self.playback_changed)
+        timing.addWidget(self.tolerance_label)
+        timing.addWidget(self.tolerance)
         timing.addStretch()
         layout.addLayout(timing)
         footer = QHBoxLayout()
@@ -170,7 +180,7 @@ class WaypointEditor(QWidget):
         if name in routes and QMessageBox.question(self, name, self.t('Заменить сохранённый маршрут?')) != QMessageBox.Yes:
             return
         routes[name] = dict(points=[asdict(p) for p in self.points],
-                            round_trip=self.round_trip.isChecked(), cycles=self.cycles.value())
+                            round_trip=self.round_trip.isChecked(), cycles=self.cycles.value(), tolerance=self.tolerance.value())
         self.preferences.setValue('route_library', json.dumps(routes, ensure_ascii=False))
         self.update_controls()
 
@@ -185,10 +195,12 @@ class WaypointEditor(QWidget):
             self.points = [Waypoint(**point) for point in route['points']]
             self.round_trip.setChecked(route['round_trip'])
             self.cycles.setValue(route['cycles'])
+            self.tolerance.setValue(route.get('tolerance', 3.))
             self.save(0)
 
     def playback_changed(self):
         self.preferences.setValue('route_round_trip', self.round_trip.isChecked())
+        self.preferences.setValue('route_tolerance', self.tolerance.value())
         self.preferences.setValue('route_cycles', self.cycles.value())
         self.redraw()
 
@@ -197,6 +209,8 @@ class WaypointEditor(QWidget):
         self.open_button.setText(self.t('Открыть маршрут'))
         self.round_trip.setText(self.t('Туда-обратно'))
         self.cycles_label.setText(self.t('Циклы'))
+        self.tolerance_label.setText(self.t("Допуск точки"))
+        self.tolerance.setAccessibleName(self.tolerance_label.text())
         self.title.setText(self.t('Точки маршрута'))
         self.empty_label.setText(self.t('Добавьте первую позицию камеры'))
         self.hint.setText(self.t('Наведите Ronin джойстиком и добавьте текущую позицию.'))
@@ -245,6 +259,7 @@ class WaypointEditor(QWidget):
         self.open_button.setEnabled(self.ready and bool(self.library()))
         self.round_trip.setEnabled(self.ready)
         self.cycles.setEnabled(self.ready)
+        self.tolerance.setEnabled(self.ready)
         self.plot.update()
         row = self.point_list.currentRow()
         selected = 0 <= row < len(self.points)

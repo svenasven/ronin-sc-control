@@ -55,16 +55,25 @@ def validate_points(first, second):
     return start, target
 
 
-def at_point(observed, target):
+def separation_ticks(observed, target):
     pan = angle_ticks(observed['pan']) - angle_ticks(target['pan'])
     tilt = angle_ticks(observed['tilt']) - angle_ticks(target['tilt'])
-    return abs((pan + 1800) % 3600 - 1800) <= 3 and abs(tilt) <= 3
+    return max(abs((pan + 1800) % 3600 - 1800), abs(tilt))
 
 
-async def confirm_waypoint(session, address, angles, target, stop):
+def at_point(observed, target):
+    return separation_ticks(observed, target) <= 3
+
+
+def waypoint_limit(start, target, tolerance):
+    # A stationary gimbal must not pass a short leg solely due to a generous tolerance.
+    return max(3, min(round(tolerance * 10), separation_ticks(start, target) // 2))
+
+
+async def confirm_waypoint(session, address, angles, target, stop, limit):
     # A motor-stop acknowledgement can precede the settled telemetry sample.
     for _ in range(5):
-        if angles is None or at_point(angles, target) or stop.is_set():
+        if angles is None or separation_ticks(angles, target) <= limit or stop.is_set():
             break
         try:
             await asyncio.wait_for(stop.wait(), .2)
@@ -157,7 +166,9 @@ def route_legs(count, round_trip, cycles):
                 yield dest + 1, dest
 
 
-async def follow_waypoints(session, address, points, stop, progress, round_trip=False, cycles=1):
+async def follow_waypoints(session, address, points, stop, progress, round_trip=False, cycles=1, tolerance=3.0):
+    if not 0.3 <= tolerance <= 20:
+        raise ValueError("Допуск точки вне диапазона 0,3–20°")
     if not 2 <= len(points) <= MAX_WAYPOINTS:
         raise ValueError('Добавьте от 2 до 10 точек маршрута.')
     for point in points:
@@ -170,9 +181,13 @@ async def follow_waypoints(session, address, points, stop, progress, round_trip=
     first = points[0]
     if not at_point(observed, first.angles):
         progress('waypoint_moving', (1, len(points)))
+        limit = waypoint_limit(observed, first.angles, tolerance)
         observed, message = await follow_route(session, address, None, first.angles, first.duration, 0, stop)
-        observed = await confirm_waypoint(session, address, observed, first.angles, stop)
-        if stop.is_set() or observed is None or not at_point(observed, first.angles):
+        observed = await confirm_waypoint(session, address, observed, first.angles, stop, limit)
+        if stop.is_set():
+            return observed, 'Маршрут остановлен.'
+        if observed is None or separation_ticks(observed, first.angles) > limit:
+            progress('waypoint_missed', (1, cycles, 1, first.angles, observed))
             return observed, message
 
     async def wait_at_point(index, seconds):
@@ -195,18 +210,19 @@ async def follow_waypoints(session, address, points, stop, progress, round_trip=
             progress('route_cycle', (cycle, cycles))
         cycle_started = True
         index = dest + 1
-        first, second = points[origin], points[dest]
+        second = points[dest]
         if stop.is_set():
             return observed, 'Маршрут остановлен.'
         progress('waypoint_moving', (index, len(points)))
-        angles, _ = await follow_route(session, address, first.angles, second.angles,
+        limit = waypoint_limit(observed, second.angles, tolerance)
+        angles, _ = await follow_route(session, address, None, second.angles,
                                        points[max(origin, dest) if round_trip else dest].duration, 0, stop)
-        angles = await confirm_waypoint(session, address, angles, second.angles, stop)
+        angles = await confirm_waypoint(session, address, angles, second.angles, stop, limit)
         if angles is not None:
             observed = angles
         if stop.is_set():
             return observed, 'Маршрут остановлен.'
-        if angles is None or not at_point(angles, second.angles):
+        if angles is None or separation_ticks(angles, second.angles) > limit:
             progress('waypoint_missed', (cycle, cycles, index, second.angles, angles))
             return observed, 'Точка маршрута не подтверждена. Дальнейшие переходы отменены.'
         if await wait_at_point(index, second.pause):

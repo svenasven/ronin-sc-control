@@ -1,6 +1,7 @@
 """English copy for the Russian-first desktop workspace."""
 
 MESSAGES = {
+    "Допуск точки": "Waypoint tolerance",
     'Цикл {n} из {total}': 'Cycle {n} of {total}',
     'Цикл {n}/{total}, точка {i}. Цель Pan/Tilt {pan:.1f}° / {tilt:.1f}°. ATTI {actual}':
         'Cycle {n}/{total}, point {i}. Target Pan/Tilt {pan:.1f}° / {tilt:.1f}°. ATTI {actual}',

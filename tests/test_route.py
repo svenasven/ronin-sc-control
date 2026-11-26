@@ -85,11 +85,11 @@ def test_waypoints_follow_order_and_do_not_restart_after_stop(monkeypatch, stop_
         return await follow_waypoints(None, 'address', points, asyncio.Event(), lambda *row: progress.append(row))
 
     observed, _ = asyncio.run(run())
-    assert steps[0] == (points[0].angles, points[1].angles, 3, 0)
+    assert steps[0] == (None, points[1].angles, 3, 0)
     if stop_after_first:
         assert len(steps) == 1 and observed == points[1].angles
     else:
-        assert steps[1] == (points[1].angles, points[2].angles, 6, 0)
+        assert steps[1] == (None, points[2].angles, 6, 0)
         assert observed == points[2].angles and progress[-1] == ('waypoint_reached', (3, 3))
 
 def test_route_approaches_first_point_before_playback(monkeypatch):
@@ -107,7 +107,7 @@ def test_route_approaches_first_point_before_playback(monkeypatch):
     monkeypatch.setattr('ronin_sc.route.read_attitude', read)
     monkeypatch.setattr('ronin_sc.route.follow_route', segment)
     asyncio.run(follow_waypoints(None, 'address', points, asyncio.Event(), lambda *_: None))
-    assert calls == [(None, points[0].angles), (points[0].angles, points[1].angles)]
+    assert calls == [(None, points[0].angles), (None, points[1].angles)]
 
 @pytest.mark.parametrize('tilt', [-52.9, 92.2])
 def test_route_rejects_outside_controlled_tilt_range(tilt):
@@ -163,3 +163,25 @@ def test_waypoints_confirm_feedback_before_continuing_99_cycles(monkeypatch, set
 def test_pan_wrap_is_same_orientation():
     from ronin_sc.route import at_point
     assert at_point(dict(pan=-179.9, tilt=0), dict(pan=180, tilt=0))
+
+
+def test_cycles_accept_repeatable_five_degree_offset(monkeypatch):
+    points = [Waypoint(0, 0, 0, pause=0), Waypoint(25, 0, 0, pause=0)]
+    destinations = []
+    async def read(*args):
+        return points[0].angles
+    async def segment(session, address, first, target, duration, pause, stop):
+        assert first is None  # follow_route uses fresh ATTI as packet origin
+        destinations.append(target['pan'])
+        return dict(target, pan=target['pan'] + 5), ''
+    monkeypatch.setattr('ronin_sc.route.read_attitude', read)
+    monkeypatch.setattr('ronin_sc.route.follow_route', segment)
+    _, message = asyncio.run(follow_waypoints(None, '', points, asyncio.Event(), lambda *_: None,
+                                               cycles=99, tolerance=6))
+    assert destinations == [25, 0] * 98 + [25]
+    assert message == 'Все точки маршрута пройдены.'
+
+
+def test_short_leg_requires_progress_even_with_large_tolerance():
+    from ronin_sc.route import waypoint_limit
+    assert waypoint_limit(dict(pan=0, tilt=0), dict(pan=2, tilt=0), 20) == 10
