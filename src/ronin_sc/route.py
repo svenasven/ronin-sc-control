@@ -56,7 +56,22 @@ def validate_points(first, second):
 
 
 def at_point(observed, target):
-    return all(abs(angle_ticks(observed[axis]) - angle_ticks(target[axis])) <= 3 for axis in ('pan', 'tilt'))
+    pan = angle_ticks(observed['pan']) - angle_ticks(target['pan'])
+    tilt = angle_ticks(observed['tilt']) - angle_ticks(target['tilt'])
+    return abs((pan + 1800) % 3600 - 1800) <= 3 and abs(tilt) <= 3
+
+
+async def confirm_waypoint(session, address, angles, target, stop):
+    # A motor-stop acknowledgement can precede the settled telemetry sample.
+    for _ in range(5):
+        if angles is None or at_point(angles, target) or stop.is_set():
+            break
+        try:
+            await asyncio.wait_for(stop.wait(), .2)
+            break
+        except TimeoutError:
+            angles = await read_attitude(session, address)
+    return angles
 
 
 async def follow_route(session, address, first, second, duration, pause, stop):
@@ -156,6 +171,7 @@ async def follow_waypoints(session, address, points, stop, progress, round_trip=
     if not at_point(observed, first.angles):
         progress('waypoint_moving', (1, len(points)))
         observed, message = await follow_route(session, address, None, first.angles, first.duration, 0, stop)
+        observed = await confirm_waypoint(session, address, observed, first.angles, stop)
         if stop.is_set() or observed is None or not at_point(observed, first.angles):
             return observed, message
 
@@ -170,7 +186,14 @@ async def follow_waypoints(session, address, points, stop, progress, round_trip=
 
     if await wait_at_point(1, first.pause):
         return observed, 'Маршрут остановлен.'
+    cycle_started = False
+    cycle = 1
+    progress('route_cycle', (cycle, cycles))
     for origin, dest in route_legs(len(points), round_trip, cycles):
+        if (round_trip and origin == 0 and dest == 1 and cycle_started) or (not round_trip and dest == 0):
+            cycle += 1
+            progress('route_cycle', (cycle, cycles))
+        cycle_started = True
         index = dest + 1
         first, second = points[origin], points[dest]
         if stop.is_set():
@@ -178,11 +201,13 @@ async def follow_waypoints(session, address, points, stop, progress, round_trip=
         progress('waypoint_moving', (index, len(points)))
         angles, _ = await follow_route(session, address, first.angles, second.angles,
                                        points[max(origin, dest) if round_trip else dest].duration, 0, stop)
+        angles = await confirm_waypoint(session, address, angles, second.angles, stop)
         if angles is not None:
             observed = angles
         if stop.is_set():
             return observed, 'Маршрут остановлен.'
         if angles is None or not at_point(angles, second.angles):
+            progress('waypoint_missed', (cycle, cycles, index, second.angles, angles))
             return observed, 'Точка маршрута не подтверждена. Дальнейшие переходы отменены.'
         if await wait_at_point(index, second.pause):
             return observed, 'Маршрут остановлен.'

@@ -1,6 +1,9 @@
 """English copy for the Russian-first desktop workspace."""
 
 MESSAGES = {
+    'Цикл {n} из {total}': 'Cycle {n} of {total}',
+    'Цикл {n}/{total}, точка {i}. Цель Pan/Tilt {pan:.1f}° / {tilt:.1f}°. ATTI {actual}':
+        'Cycle {n}/{total}, point {i}. Target Pan/Tilt {pan:.1f}° / {tilt:.1f}°. ATTI {actual}',
     'Один проход': 'Play once', 'Запустить ×{n}': 'Play ×{n}',
     'Сохранить маршрут': 'Save route', 'Открыть маршрут': 'Open route', 'Название маршрута': 'Route name',
     'Туда-обратно': 'Round trip', 'Циклы': 'Cycles', 'Заменить сохранённый маршрут?': 'Replace saved route?',

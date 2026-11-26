@@ -315,10 +315,6 @@ class Window(QMainWindow):
         device_layout = QVBoxLayout(device)
         device_layout.setContentsMargins(32, 18, 26, 20)
         device_layout.addStretch()
-        wordmark = QLabel()
-        wordmark.setPixmap(QIcon(str(ICON.with_name('device-name.svg'))).pixmap(260, 40))
-        wordmark.setAccessibleName("DJI Ronin-SC")
-        device_layout.addWidget(wordmark)
         device_layout.addWidget(QLabel("DJI   /   R18   /   Bluetooth LE"))
         device_layout.addSpacing(12)
         row.addStretch()
@@ -843,6 +839,15 @@ class Window(QMainWindow):
             self.show_route_points()
         elif kind == 'waypoint_captured':
             self.waypoint_editor.add(value)
+        elif kind == 'route_cycle':
+            cycle, total = value
+            self.log.appendPlainText(self.t('Цикл {n} из {total}', n=cycle, total=total))
+        elif kind == 'waypoint_missed':
+            cycle, total, index, target, actual = value
+            measured = '—' if actual is None else f"{actual['pan']:.1f}° / {actual['tilt']:.1f}°"
+            self.log.appendPlainText(self.t(
+                'Цикл {n}/{total}, точка {i}. Цель Pan/Tilt {pan:.1f}° / {tilt:.1f}°. ATTI {actual}',
+                n=cycle, total=total, i=index, pan=target['pan'], tilt=target['tilt'], actual=measured))
         elif kind in ('waypoint_reached', 'waypoint_moving'):
             index, count = value
             text = 'Точка {index} из {count}' if kind == 'waypoint_reached' else 'Переход к точке {index} из {count}'

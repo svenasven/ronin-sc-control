@@ -146,16 +146,13 @@ class WaypointEditor(QWidget):
         self.count.setWordWrap(True)
         footer.addWidget(self.count, 1)
         footer.addWidget(self.play_button)
-        self.loop_button = QPushButton()
-        footer.addWidget(self.loop_button)
         layout.addLayout(footer)
 
         self.point_list.currentRowChanged.connect(self.update_controls)
         self.duration.valueChanged.connect(self.edit_times)
         self.pause.valueChanged.connect(self.edit_times)
         self.add_button.clicked.connect(self.capture_requested.emit)
-        self.play_button.clicked.connect(lambda: self.play_requested.emit(1))
-        self.loop_button.clicked.connect(lambda: self.play_requested.emit(self.cycles.value()))
+        self.play_button.clicked.connect(lambda: self.play_requested.emit(self.cycles.value()))
         self.up_button.clicked.connect(lambda: self.reorder(-1))
         self.down_button.clicked.connect(lambda: self.reorder(1))
         self.remove_button.clicked.connect(self.remove)
@@ -206,7 +203,6 @@ class WaypointEditor(QWidget):
         self.point_list.setAccessibleName(self.t('Точки маршрута'))
         self.add_button.setText(self.t('+ Добавить точку'))
         self.remove_button.setText(self.t('Удалить'))
-        self.play_button.setText(self.t('Один проход'))
         self.up_button.setToolTip(self.t('Поднять точку'))
         self.down_button.setToolTip(self.t('Опустить точку'))
         self.up_button.setAccessibleName(self.up_button.toolTip())
@@ -228,7 +224,7 @@ class WaypointEditor(QWidget):
             if self.points:
                 self.point_list.setCurrentRow(min(len(self.points) - 1, max(0, selected)))
         cycles = self.cycles.value()
-        self.loop_button.setText(self.t('Запустить ×{n}', n=cycles))
+        self.play_button.setText(self.t('Запустить ×{n}', n=cycles))
         seconds = self.points[0].pause if self.points else 0
         if len(self.points) >= 2:
             round_trip = self.round_trip.isChecked()
@@ -254,7 +250,6 @@ class WaypointEditor(QWidget):
         selected = 0 <= row < len(self.points)
         self.add_button.setEnabled(self.capture_ready and len(self.points) < MAX_WAYPOINTS)
         self.play_button.setEnabled(self.can_play and len(self.points) >= 2)
-        self.loop_button.setEnabled(self.play_button.isEnabled())
         self.remove_button.setEnabled(self.ready and selected)
         self.up_button.setEnabled(self.ready and selected and row > 0)
         self.down_button.setEnabled(self.ready and selected and row < len(self.points) - 1)

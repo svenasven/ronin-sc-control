@@ -13,6 +13,16 @@ def test_window_demo_and_clean_shutdown(monkeypatch, tmp_path):
     monkeypatch.setattr('ronin_sc.gui.QSettings', lambda *_: QSettings(str(settings), QSettings.IniFormat))
     window = Window()
     window.show()
+    editor = window.waypoint_editor
+    for pan in (0, 20):
+        editor.add(dict(pan=pan, tilt=0, roll=0))
+    editor.set_controls(True, False, True)
+    editor.cycles.setValue(99)
+    requested = []
+    editor.play_requested.connect(requested.append)
+    editor.play_requested.disconnect(window.start_waypoints)
+    editor.play_button.click()
+    assert requested == [99] and '99' in editor.play_button.text()
     assert not window.language_select.isVisible() and not window.status.isVisible()
     next(tile for tile in window.tiles if tile.property('screen') == 'settings').click()
     assert window.language_select.isVisible() and window.minimize_on_close.isVisible()

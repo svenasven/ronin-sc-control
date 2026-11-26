@@ -142,3 +142,24 @@ def test_forward_cycles_end_at_last_point():
     from ronin_sc.route import route_legs
     assert list(route_legs(3, False, 1)) == [(0, 1), (1, 2)]
     assert list(route_legs(3, False, 2)) == [(0, 1), (1, 2), (2, 0), (0, 1), (1, 2)]
+
+
+@pytest.mark.parametrize('settles', [True, False])
+def test_waypoints_confirm_feedback_before_continuing_99_cycles(monkeypatch, settles):
+    points = [Waypoint(0, 0, 0, pause=0), Waypoint(20, 0, 0, pause=0)]
+    steps, events = [], []
+    async def read(*_):
+        return points[int(bool(steps) and settles)].angles
+    async def segment(session, address, first, second, duration, pause, stop):
+        steps.append(second)
+        return (points[0].angles if len(steps) == 1 else second), ''
+    monkeypatch.setattr('ronin_sc.route.read_attitude', read)
+    monkeypatch.setattr('ronin_sc.route.follow_route', segment)
+    asyncio.run(follow_waypoints(None, '', points, asyncio.Event(), lambda *e: events.append(e), cycles=99))
+    assert len(steps) == (197 if settles else 1)
+    assert ('route_cycle', (99, 99)) in events if settles else events[-1][0] == 'waypoint_missed'
+
+
+def test_pan_wrap_is_same_orientation():
+    from ronin_sc.route import at_point
+    assert at_point(dict(pan=-179.9, tilt=0), dict(pan=180, tilt=0))
