@@ -1,0 +1,17 @@
+name: Windows tests and build
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest
+      - run: python -m PyInstaller --noconfirm --windowed --onedir --name RoninSCDiagnostics --icon src/ronin_sc/assets/ronin.ico --add-data 'src/ronin_sc/assets:ronin_sc/assets' --paths src run_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RoninSCDiagnostics-Windows
+          path: dist/RoninSCDiagnostics/

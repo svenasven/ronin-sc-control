@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ronin-sc-diagnostics"
+version = "0.1.0"
+description = "Windows Bluetooth control for DJI Ronin-SC R18"
+requires-python = ">=3.11,<3.15"
+dependencies = ["bleak>=1.1,<4", "PySide6-Essentials>=6.8,<7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "pyinstaller>=6.11,<7"]
+
+[project.scripts]
+ronin-sc = "ronin_sc.gui:main"
+ronin-sc-diag = "ronin_sc.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ronin_sc = ["assets/*.svg", "assets/*.ico", "assets/*.jpg"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

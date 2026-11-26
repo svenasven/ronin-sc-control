@@ -1,0 +1,64 @@
+"""Exercise UI lifecycle without scanning or contacting any peripheral."""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtWidgets import QApplication
+from ronin_sc.gui import ADDRESS, Window
+
+
+def test_window_demo_and_clean_shutdown(monkeypatch, tmp_path):
+    app = QApplication.instance() or QApplication([])
+    settings = tmp_path / 'window.ini'
+    monkeypatch.setattr('ronin_sc.gui.QSettings', lambda *_: QSettings(str(settings), QSettings.IniFormat))
+    window = Window()
+    window.show()
+    assert not window.language_select.isVisible() and not window.status.isVisible()
+    next(tile for tile in window.tiles if tile.property('screen') == 'settings').click()
+    assert window.language_select.isVisible() and window.minimize_on_close.isVisible()
+    window.diagnostics_button.click()
+    assert window.gatt.isVisible()
+    window.home_button.click()
+    assert window.language_select.isVisible()
+    window.language_select.setCurrentIndex(1)
+    assert window.scan.text() == 'Find devices'
+    assert window.tabs.tabText(1) == 'Diagnostics'
+    assert window.preset_slot.itemText(0) == 'Position 1'
+    window.event_received('status', 'Связь потеряна. Автоподключение выключено.')
+    assert window.status.text() == 'Connection lost. Reconnect when ready.'
+    assert not window.stick.isEnabled()
+    window.demo.setChecked(True)
+    assert window.stick.isEnabled()
+    window.stick.changed.emit(1, 0)
+    assert "+0.10" in window.axes.text()
+    window.event_received("connected", True)
+    assert not window.stick.isEnabled()
+    assert not window.demo.isChecked()
+    window.devices.addItem('Ronin', ADDRESS)
+    window.stand.setChecked(True)
+    monkeypatch.setattr(window.worker, 'submit', lambda _: None)
+    window.start(lambda: None)
+    assert window.stand.isChecked() and not window.stick.isEnabled()
+    window.finished()
+    assert window.stand.isChecked() and window.stick.isEnabled()
+    window.language_select.setCurrentIndex(0)
+    assert window.scan.text() == 'Найти устройства' and window.stand.isChecked()
+    window.cancel_motion()
+    assert window.stand.isChecked()
+    window.event_received("connected", False)
+    assert not window.stand.isChecked()
+    window.minimize_on_close.setChecked(True)
+    window.close()
+    assert window.isMinimized() and not window.closing
+    assert window.preferences.value('minimize_on_close', type=bool)
+    window.showNormal()
+    window.exit_button.click()
+    watchdog = QTimer()
+    watchdog.setSingleShot(True)
+    watchdog.timeout.connect(app.quit)
+    watchdog.start(5000)
+    app.exec()
+    watchdog.stop()
+    assert window.can_close
+    window.worker.thread.join(timeout=2)
+    assert not window.worker.thread.is_alive()
